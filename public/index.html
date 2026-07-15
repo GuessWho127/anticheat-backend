@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Device Trust Console</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #131a24;
+    --line: #212b38;
+    --text: #d7dee6;
+    --text-dim: #7c8a9a;
+    --mono: 'IBM Plex Mono', 'SF Mono', Consolas, monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+    --trusted: #3ddc84;
+    --review: #f5b942;
+    --restricted: #f5453f;
+    --accent: #4d8dff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text);
+    margin: 0;
+  }
+  header h1::before {
+    content: '● ';
+    color: var(--trusted);
+  }
+  header .clock {
+    font-family: var(--mono);
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+  main {
+    padding: 24px 28px 60px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .summary-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 16px 18px;
+  }
+  .stat-card .label {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+  }
+  .stat-card .value {
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 600;
+    margin-top: 6px;
+  }
+  .stat-card.trusted .value { color: var(--trusted); }
+  .stat-card.review .value { color: var(--review); }
+  .stat-card.restricted .value { color: var(--restricted); }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin: 32px 0 10px;
+  }
+
+  .filters {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .filters button {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--panel);
+    color: var(--text-dim);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  .filters button.active {
+    color: var(--bg);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #0f1620; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 3px 8px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+  .badge.trusted { color: var(--trusted); background: rgba(61,220,132,0.1); }
+  .badge.review { color: var(--review); background: rgba(245,185,66,0.1); }
+  .badge.restricted { color: var(--restricted); background: rgba(245,69,63,0.1); }
+
+  .empty {
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .multi-account-note {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Device Trust Console</h1>
+  <span class="clock" id="clock"></span>
+</header>
+
+<main>
+  <div class="summary-row" id="summaryRow">
+    <div class="stat-card trusted">
+      <div class="label">Trusted / 24h</div>
+      <div class="value" id="countTrusted">—</div>
+    </div>
+    <div class="stat-card review">
+      <div class="label">Review / 24h</div>
+      <div class="value" id="countReview">—</div>
+    </div>
+    <div class="stat-card restricted">
+      <div class="label">Restricted / 24h</div>
+      <div class="value" id="countRestricted">—</div>
+    </div>
+  </div>
+
+  <div class="section-title">Flagged devices sharing multiple accounts</div>
+  <table id="multiAccountTable">
+    <thead><tr><th>Device fingerprint</th><th>Distinct accounts</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="section-title">Recent reports</div>
+  <div class="filters" id="filters">
+    <button data-filter="" class="active">All</button>
+    <button data-filter="restricted">Restricted</button>
+    <button data-filter="review">Review</button>
+    <button data-filter="trusted">Trusted</button>
+  </div>
+  <table id="reportsTable">
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Account</th>
+        <th>Device</th>
+        <th>Risk score</th>
+        <th>Decision</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</main>
+
+<script>
+const API_BASE = '/api/admin';
+let currentFilter = '';
+
+function fmtTime(ms) {
+  const d = new Date(ms);
+  return d.toLocaleString();
+}
+
+function badge(decision) {
+  return `<span class="badge ${decision}">${decision}</span>`;
+}
+
+function truncate(str, n) {
+  if (!str) return '—';
+  return str.length > n ? str.slice(0, n) + '…' : str;
+}
+
+async function loadSummary() {
+  const res = await fetch(`${API_BASE}/summary`);
+  const data = await res.json();
+
+  const map = { trusted: 0, review: 0, restricted: 0 };
+  for (const row of data.counts) map[row.decision] = row.count;
+  document.getElementById('countTrusted').textContent = map.trusted;
+  document.getElementById('countReview').textContent = map.review;
+  document.getElementById('countRestricted').textContent = map.restricted;
+
+  const tbody = document.querySelector('#multiAccountTable tbody');
+  tbody.innerHTML = '';
+  if (data.multiAccountDevices.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="2" class="empty">No devices with multiple accounts in current data</td></tr>`;
+  } else {
+    for (const row of data.multiAccountDevices) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="mono">${truncate(row.device_fingerprint, 60)}</td><td>${row.account_count}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+}
+
+async function loadReports() {
+  const qs = currentFilter ? `?decision=${currentFilter}` : '';
+  const res = await fetch(`${API_BASE}/reports${qs}`);
+  const rows = await res.json();
+
+  const tbody = document.querySelector('#reportsTable tbody');
+  tbody.innerHTML = '';
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty">No reports yet</td></tr>`;
+    return;
+  }
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="mono">${fmtTime(r.createdAt)}</td>
+      <td>${r.accountId}</td>
+      <td>${r.deviceModel || '—'}</td>
+      <td class="mono">${r.finalRiskScore}</td>
+      <td>${badge(r.decision)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+document.querySelectorAll('#filters button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#filters button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    loadReports();
+  });
+});
+
+function tickClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleString();
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+loadSummary();
+loadReports();
+setInterval(loadSummary, 30000);
+setInterval(loadReports, 30000);
+</script>
+
+</body>
+</html>
